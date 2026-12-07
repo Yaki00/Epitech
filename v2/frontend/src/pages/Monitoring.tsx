@@ -19,7 +19,7 @@ import { appHref, serverHref } from '../lib/links';
 import { cn } from '../lib/cn';
 import { Badge, Button, Card, EmptyState, EnvBadge, ErrorState, PageHeader, Skeleton, SkeletonRows, Stat, StatusPill, Table, Tabs, type Column } from '../components/ui';
 import { EnvFilter } from '../components/EnvFilter';
-import { AppPath } from '../components/AppPath';
+import { RiskCausesPaths, riskCauses } from '../components/AppPath';
 import { NaemonStatusCard } from '../components/NaemonStatus';
 
 /** Liste des serveurs demandée pour connaître leur environnement (même limite que la page Serveurs). */
@@ -320,7 +320,7 @@ function ImpactCard({ data, alerts, off }: { data: Overview; alerts: AlertRow[];
                     </Link>
                     <span className="shrink-0 text-xs text-ink-3">{t('home.risk.dependsOn')}</span>
                   </div>
-                  <AppPath path={r.path.slice(1)} label={t('appDetail.atRisk.path')} failingState={stateOf.get(r.because.id) ?? 'down'} />
+                  <RiskCausesPaths causes={riskCauses(r)} label={t('appDetail.atRisk.path')} stateOf={(id) => stateOf.get(id)} />
                 </li>
               ))}
             </ul>

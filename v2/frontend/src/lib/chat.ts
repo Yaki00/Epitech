@@ -110,3 +110,16 @@ export function historyOf(messages: readonly ChatMessage[], max = 12): ChatTurn[
     .slice(-max)
     .map(({ role, content }) => ({ role, content }));
 }
+
+/** Application ou serveur de la page ouverte (/applications/:id, /servers/:id), pour des questions suggérées à propos. */
+export function pageContext(pathname: string): { appId: string | null; serverId: string | null } {
+  const m = /^\/(applications|servers)\/([^/]+)\/?$/.exec(pathname);
+  if (!m) return { appId: null, serverId: null };
+  let id: string;
+  try {
+    id = decodeURIComponent(m[2]);
+  } catch {
+    return { appId: null, serverId: null };
+  }
+  return m[1] === 'applications' ? { appId: id, serverId: null } : { appId: null, serverId: id };
+}

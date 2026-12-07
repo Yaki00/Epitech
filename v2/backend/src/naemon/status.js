@@ -114,10 +114,12 @@ function computeStatus(repo, raw, { matcher = null } = {}) {
     result.apps[app.id] = { state: byEnv.PRD || byEnv.STG || 'unknown', byEnv };
   }
 
-  // 3. impact réel : applications qui dépendent d'une application en panne ou dégradée
+  // 3. impact réel : applications qui dépendent d'une application en panne ou dégradée. Toutes les causes sont
+  // gardées (chemin le plus court pour chacune) ; la première est la plus grave (en panne avant dégradée), puis la plus proche.
   const failing = Object.keys(result.apps)
     .filter((id) => result.apps[id].state === 'down' || result.apps[id].state === 'degraded')
     .sort();
+  const found = new Map(); // appId -> Map(failId -> path)
   for (const failId of failing) {
     const t = traverse(repo, failId, { direction: 'upstream', edgeTypes: ['calls', 'uses_db'] });
     if (!t) continue;
@@ -125,12 +127,20 @@ function computeStatus(repo, raw, { matcher = null } = {}) {
     for (const item of t.items) {
       if (item.type !== 'application' || !result.apps[item.id]) continue;
       if (failing.includes(item.id)) continue; // déjà touchée : son propre état est plus parlant
-      const prev = result.atRisk[item.id];
-      if (prev && prev.path.length <= item.depth + 1) continue;
       const path = [item.id];
       for (let cur = from.get(item.id); cur && cur.via; cur = from.get(cur.via.from)) path.push(cur.via.from);
-      result.atRisk[item.id] = { because: failId, path };
+      const causes = found.get(item.id) || new Map();
+      const prev = causes.get(failId);
+      if (!prev || path.length < prev.length) causes.set(failId, path);
+      found.set(item.id, causes);
     }
+  }
+  const gravity = (id) => (result.apps[id].state === 'down' ? 0 : 1);
+  for (const [appId, causes] of found) {
+    const list = [...causes.entries()]
+      .map(([because, path]) => ({ because, state: result.apps[because].state, path }))
+      .sort((a, b) => gravity(a.because) - gravity(b.because) || a.path.length - b.path.length || a.because.localeCompare(b.because));
+    result.atRisk[appId] = { because: list[0].because, path: list[0].path, causes: list };
   }
   return result;
 }

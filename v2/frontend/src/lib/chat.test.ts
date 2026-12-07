@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { historyOf, linkifyParts, parseAnswer, splitAnswer, traceEntities, traceTools } from './chat';
+import { historyOf, linkifyParts, pageContext, parseAnswer, splitAnswer, traceEntities, traceTools } from './chat';
 
 describe('chat', () => {
   it('réponse simulée du mode démo', () => {
@@ -68,5 +68,15 @@ describe('chat', () => {
       { role: 'assistant', content: 'b' },
     ]);
     expect(historyOf(msgs, 1)).toEqual([{ role: 'assistant', content: 'b' }]);
+  });
+});
+
+describe('pageContext', () => {
+  it('application ou serveur de la page ouverte', () => {
+    expect(pageContext('/applications/application%3Asirius-stocks')).toEqual({ appId: 'application:sirius-stocks', serverId: null });
+    expect(pageContext('/servers/server%3Asrv-srs-prd1/')).toEqual({ appId: null, serverId: 'server:srv-srs-prd1' });
+    expect(pageContext('/applications')).toEqual({ appId: null, serverId: null });
+    expect(pageContext('/map')).toEqual({ appId: null, serverId: null });
+    expect(pageContext('/applications/%E0%A4%A')).toEqual({ appId: null, serverId: null });
   });
 });

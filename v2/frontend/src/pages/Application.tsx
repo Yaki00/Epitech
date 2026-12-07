@@ -237,6 +237,7 @@ function OverviewTab({ app }: { app: ApplicationDetail }) {
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
       <div className="flex min-w-0 flex-col gap-4 lg:col-span-2">
         {app.status?.atRisk && <AtRiskCard app={app} />}
+        <CurrentAlertsCard app={app} />
         <Card title={t('appDetail.summary')}>
           {summary ? (
             <p className="max-w-prose text-sm leading-6 text-ink">{summary}</p>
@@ -331,8 +332,15 @@ function AtRiskCard({ app }: { app: ApplicationDetail }) {
   for (const a of all ?? []) known.set(a.id, a.name);
   known.set(app.id, app.name);
   const ref = (id: string): Ref => ({ id, name: known.get(id) ?? nodeLabel(id, undefined) });
-  const path = risk.path.length ? risk.path.map(ref) : [ref(app.id), ref(risk.because)];
-  const becauseState = live?.apps[risk.because]?.state ?? all?.find((a) => a.id === risk.because)?.status.state ?? null;
+  const stateOf = (id: string) => live?.apps[id]?.state ?? all?.find((a) => a.id === id)?.status.state ?? null;
+  // toutes les causes, la plus grave d'abord (ancienne réponse sans `causes` : la seule connue)
+  const causes = (risk.causes?.length ? risk.causes : [{ because: risk.because, state: null, path: risk.path }]).map((c) => ({
+    id: c.because,
+    state: c.state ?? stateOf(c.because),
+    path: c.path.length ? c.path.map(ref) : [ref(app.id), ref(c.because)],
+  }));
+  const becauseState = causes[0].state;
+  const others = causes.slice(1);
   return (
     <section className="rounded-lg border border-warn/40 bg-warn-soft px-4 py-3">
       <div className="flex items-start gap-2.5">
@@ -341,13 +349,70 @@ function AtRiskCard({ app }: { app: ApplicationDetail }) {
           <h2 className="text-[13px] font-semibold text-ink">{t('appDetail.atRisk.title')}</h2>
           <p className="mt-0.5 text-[13px] text-ink-2">
             {t('appDetail.atRisk.text', { app: ref(risk.because).name, state: t(becauseState ? (`state.${becauseState}` as Key) : 'state.unknown') })}
+            {others.length > 0 && ` ${t('appDetail.atRisk.others', { n: others.length })}`}
           </p>
-          <div className="mt-2">
-            <AppPath path={path} label={t('appDetail.atRisk.path')} failingState={becauseState ?? 'down'} />
+          <div className="mt-2 flex flex-col gap-1">
+            {causes.map((c) => (
+              <AppPath key={c.id} path={c.path} label={t('appDetail.atRisk.path')} failingState={c.state ?? 'down'} />
+            ))}
           </div>
         </div>
       </div>
     </section>
+  );
+}
+
+/** Pourquoi l'application est en panne ou dégradée : ses serveurs en alerte, avec le message Naemon (le pire d'abord). */
+function CurrentAlertsCard({ app }: { app: ApplicationDetail }) {
+  const { t, lang } = useI18n();
+  const { status: live } = useLiveStatus();
+  const rows = app.serverList
+    .filter((s) => !s.retired)
+    .map((s) => {
+      const l = live?.servers[s.id] ?? null;
+      const state = l?.state ?? s.state;
+      // hôte joignable mais services en erreur : le message du pire service dit pourquoi
+      const services = (l?.services ?? []).map((sv) => ({ ...sv, st: serviceState(sv.state, sv.downtime) })).filter((sv) => sv.st !== 'ok');
+      services.sort((a, b) => severity(b.st) - severity(a.st));
+      const worst = services[0];
+      const output = worst && state !== 'down' ? `${worst.description}${t('common.colon')} ${worst.output}` : l?.output ?? '';
+      return { server: s, state, ack: l?.ack ?? false, output, more: Math.max(0, services.length - 1), checked: epochSeconds(l?.lastCheck) };
+    })
+    .filter((r) => isAlerting(r.state))
+    .sort((a, b) => severity(b.state) - severity(a.state) || a.server.name.localeCompare(b.server.name, undefined, { numeric: true }));
+  if (!rows.length) return null;
+  return (
+    <Card
+      title={t('appDetail.alerts.title', { n: rows.length })}
+      description={t('appDetail.alerts.desc')}
+      padded={false}
+      actions={
+        <Link to="?tab=monitoring" className="link text-xs">
+          {t('appDetail.alerts.all')}
+        </Link>
+      }
+    >
+      <ul className="divide-y divide-line">
+        {rows.map((r) => (
+          <li key={r.server.id} className="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-start sm:gap-3">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 sm:w-56">
+              <StatusPill state={r.state} size="sm" ack={r.ack} />
+              <Link to={serverHref(r.server.id)} className="link font-mono text-xs font-medium">
+                {r.server.name}
+              </Link>
+              <EnvBadge env={r.server.env} />
+            </div>
+            <div className="min-w-0 flex-1">
+              {r.output ? <p className="text-xs break-words text-ink-2">{r.output}</p> : <p className="text-xs text-ink-3">{t('appDetail.alerts.noOutput')}</p>}
+              <p className="text-2xs text-ink-3">
+                {r.checked && <span title={formatDateTime(r.checked, lang)}>{t('appDetail.mon.checked', { ago: relativeTime(r.checked, lang) })}</span>}
+                {r.more > 0 && `${r.checked ? ' · ' : ''}${t('appDetail.alerts.more', { n: r.more })}`}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
   );
 }
 

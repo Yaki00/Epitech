@@ -15,7 +15,7 @@ import { appHref, serverHref } from '../lib/links';
 import { sourceLabel, sourceStatus } from '../lib/sources';
 import { cn } from '../lib/cn';
 import { Badge, Button, Card, EmptyState, ErrorState, PageHeader, ScoreMeter, Skeleton, SkeletonRows, Stat, StatusPill } from '../components/ui';
-import { AppPath } from '../components/AppPath';
+import { RiskCausesPaths, riskCauses } from '../components/AppPath';
 import { ChangeHeader, changeSummary } from '../components/ChangeEntry';
 
 /** Nombre d'alertes listées sur l'accueil ; la suite est sur la page Supervision. */
@@ -149,7 +149,7 @@ function HealthCard({ data }: { data: Overview }) {
                       </Badge>
                     )}
                   </div>
-                  <ScoreMeter score={a.docScore} label={t('common.docScore')} />
+                  <ScoreMeter score={a.docScore} label={t('common.docScore')} caption={t('common.docShort')} />
                 </div>
               </Link>
             </li>
@@ -246,7 +246,7 @@ function RiskCard({ data }: { data: Overview }) {
                 </Link>
                 <span className="shrink-0 text-xs text-ink-3">{t('home.risk.dependsOn')}</span>
               </div>
-              <AppPath path={r.path.slice(1)} label={t('appDetail.atRisk.path')} failingState={stateOf.get(r.because.id) ?? 'down'} />
+              <RiskCausesPaths causes={riskCauses(r)} label={t('appDetail.atRisk.path')} stateOf={(id) => stateOf.get(id)} />
             </li>
           ))}
         </ul>

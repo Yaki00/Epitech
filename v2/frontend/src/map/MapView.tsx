@@ -28,7 +28,7 @@ import type { LayoutResult } from './layoutCore';
 import { nodeTypes } from './nodes';
 import { EdgeMarkers, edgeTypes } from './edges';
 import { exportMapPng } from './exportPng';
-import { downloadText, fileDate, simulationCsv } from './exportCsv';
+import { copyText, downloadText, fileDate, simulationCsv, simulationText } from './exportCsv';
 import { DetailPanel, SimPanel } from './MapSidePanel';
 import { MapLegend } from './MapLegend';
 
@@ -207,11 +207,21 @@ function MapViewInner({ scope, embedded = false, toolbarStart, notFoundAction }:
     setSelected([]);
   };
 
+  const simOrigins = () => selected.map((id) => ({ id, name: nodeById.get(id)?.label ?? id, type: nodeById.get(id)?.type ?? 'unknown' }));
+  const simNameOf = (id: string) => nodeById.get(id)?.label ?? sim.result?.impacted.find((i) => i.id === id)?.name ?? id;
   const exportCsv = () => {
     if (!sim.result) return;
-    const origins = selected.map((id) => ({ id, name: nodeById.get(id)?.label ?? id, type: nodeById.get(id)?.type ?? 'unknown' }));
-    const nameOf = (id: string) => nodeById.get(id)?.label ?? sim.result?.impacted.find((i) => i.id === id)?.name ?? id;
-    downloadText(simulationCsv(origins, sim.result, t, nameOf), `simulation-panne-${fileDate()}.csv`);
+    downloadText(simulationCsv(simOrigins(), sim.result, t, simNameOf), `simulation-panne-${fileDate()}.csv`);
+  };
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  useEffect(() => {
+    if (copyState === 'idle') return;
+    const timer = setTimeout(() => setCopyState('idle'), 2500);
+    return () => clearTimeout(timer);
+  }, [copyState]);
+  const copySummary = () => {
+    if (!sim.result) return;
+    void copyText(simulationText(simOrigins(), sim.result, t, simNameOf)).then((ok) => setCopyState(ok ? 'copied' : 'failed'));
   };
 
   const exportPng = async () => {
@@ -327,6 +337,7 @@ function MapViewInner({ scope, embedded = false, toolbarStart, notFoundAction }:
               <EdgeMarkers />
               <Background variant={BackgroundVariant.Dots} gap={22} size={1.2} color="var(--color-line-strong)" />
               <Controls showInteractive={false} position="bottom-left" />
+              {/* décalée vers la gauche : la bulle de l'assistant (fixe, en bas à droite) la cachait */}
               <MiniMap
                 position="bottom-right"
                 pannable
@@ -336,7 +347,7 @@ function MapViewInner({ scope, embedded = false, toolbarStart, notFoundAction }:
                 nodeStrokeWidth={0}
                 nodeBorderRadius={6}
                 maskColor={theme === 'dark' ? 'rgb(8 11 15 / 0.62)' : 'rgb(240 243 247 / 0.7)'}
-                style={{ background: 'var(--color-surface)', border: '1px solid var(--color-line)', borderRadius: 8, width: 156, height: 100 }}
+                style={{ background: 'var(--color-surface)', border: '1px solid var(--color-line)', borderRadius: 8, width: 156, height: 100, marginRight: 84 }}
                 className="max-sm:!hidden"
               />
               {(!ready || layoutError) && (
@@ -375,6 +386,8 @@ function MapViewInner({ scope, embedded = false, toolbarStart, notFoundAction }:
                 onRemove={(id) => setSelected((s) => s.filter((x) => x !== id))}
                 onClear={() => setSelected([])}
                 onExport={exportCsv}
+                onCopy={copySummary}
+                copyState={copyState}
                 onExit={exitSim}
               />
             ) : focusNode ? (

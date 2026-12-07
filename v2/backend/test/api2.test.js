@@ -119,7 +119,12 @@ describe('API v2 (graphe démo)', () => {
     const ids = (r) => r.impacted.map((i) => i.id).sort();
     const expected = new Set([...ids(ra), ...ids(rb)].filter((x) => x !== a && x !== b));
     assert.deepEqual(ids(both), [...expected].sort());
-    assert.deepEqual(Object.keys(both.impacted[0]).sort(), ['depth', 'id', 'name', 'outOfInventory', 'type', 'via']);
+    assert.deepEqual(Object.keys(both.impacted[0]).sort(), ['criticality', 'depth', 'id', 'name', 'outOfInventory', 'owners', 'type', 'via']);
+    // applications touchées : responsables actuels à prévenir
+    const apps = both.impacted.filter((i) => i.type === 'application');
+    assert.ok(apps.some((i) => i.owners.length > 0 && i.criticality));
+    assert.ok(apps.every((i) => i.owners.every((o) => o.name && o.kind && o.role)));
+    assert.ok(both.impacted.filter((i) => i.type !== 'application').every((i) => i.owners.length === 0 && i.criticality === null));
     assert.equal(both.impacted.length, Object.values(both.byType).reduce((n, l) => n + l.length, 0));
     // cohérent avec impactOf pour un seul nœud
     assert.deepEqual(ids(ra), impactOf(ctx.repo, a, {}).items.map((i) => i.id).sort());

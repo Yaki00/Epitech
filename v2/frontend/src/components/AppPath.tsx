@@ -2,7 +2,7 @@
 import { Fragment } from 'react';
 import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
-import type { Ref } from '../lib/api';
+import type { Overview, Ref, RiskCause } from '../lib/api';
 import { appHref } from '../lib/links';
 import { cn } from '../lib/cn';
 import { TONE_CLASSES, isKnownState, stateMeta } from '../lib/status';
@@ -31,5 +31,21 @@ export function AppPath({ path, label, failingState, className }: { path: Ref[];
         </Fragment>
       ))}
     </ol>
+  );
+}
+
+/** Causes d'une application à risque du tableau de bord (ancienne réponse sans `causes` : la seule connue). */
+export function riskCauses(r: Overview['atRisk'][number]): RiskCause[] {
+  return r.causes?.length ? r.causes : [{ id: r.because.id, name: r.because.name, state: null, path: r.path }];
+}
+
+/** Une chaîne par cause, la plus grave d'abord ; le premier maillon (l'application menacée) est omis. */
+export function RiskCausesPaths({ causes, label, stateOf }: { causes: RiskCause[]; label: string; stateOf: (id: string) => string | undefined }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      {causes.map((c) => (
+        <AppPath key={c.id} path={c.path.slice(1)} label={label} failingState={c.state ?? stateOf(c.id) ?? 'down'} />
+      ))}
+    </div>
   );
 }

@@ -6,12 +6,12 @@
  *   par l'assistant ; en démo, badge « Réponse simulée » (réponse qui commence par « [démo] »).
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { AppWindow, ExternalLink, FlaskConical, MessageSquare, RotateCcw, SendHorizontal, Server, X } from 'lucide-react';
-import { ApiError, api, type AskResult } from '../lib/api';
+import { ApiError, api, useApi, type AskResult } from '../lib/api';
 import { useI18n, type Key } from '../lib/i18n';
 import { useConfig } from '../lib/config';
-import { historyOf, parseAnswer, splitAnswer, traceEntities, traceTools, type ChatMessage } from '../lib/chat';
+import { historyOf, pageContext, parseAnswer, splitAnswer, traceEntities, traceTools, type ChatMessage } from '../lib/chat';
 import { nodeLabel } from '../lib/applications';
 import { appHref, serverHref } from '../lib/links';
 import { cn } from '../lib/cn';
@@ -45,6 +45,7 @@ const stripUnavailable = (msg: string) => msg.replace(/^IA indisponible\s*:\s*/i
 export function Chat() {
   const { t, lang } = useI18n();
   const { config } = useConfig();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
@@ -121,8 +122,16 @@ export function Chat() {
     }
   };
 
-  const server = examples?.server || t('chat.q.genericServer');
-  const app = examples?.app || t('chat.q.genericApp');
+  // questions à propos de la page ouverte (fiche application ou serveur), sinon tirées du graphe
+  const here = pageContext(pathname);
+  const hereApp = here.appId ? examples?.apps.find((a) => a.id === here.appId)?.name : null;
+  // sur une fiche application : un de ses serveurs (production d'abord) pour la question « redémarre »
+  const { data: hereDetail } = useApi((signal) => api.application(here.appId!, { signal }), [here.appId], { enabled: open && Boolean(here.appId) });
+  const appServers = hereDetail && hereDetail.id === here.appId ? hereDetail.serverList.filter((x) => !x.retired) : [];
+  const appServer = (appServers.find((x) => x.env === 'PRD') ?? appServers[0])?.name ?? null;
+  const hereServer = here.serverId ? nodeLabel(here.serverId, undefined) : appServer;
+  const server = hereServer || examples?.server || t('chat.q.genericServer');
+  const app = hereApp || examples?.app || t('chat.q.genericApp');
   const suggestions = examples ? [t('chat.q.depends', { app }), t('chat.q.needs', { app }), t('chat.q.restart', { server })] : [];
   const appNames = useMemo(() => new Map((examples?.apps ?? []).map((a) => [a.id, a.name])), [examples]);
 

@@ -5,13 +5,14 @@
  * - hors simulation : fiche courte de l'élément choisi (état, environnement, liens, « Simuler sa panne »).
  */
 import { Link } from 'react-router';
-import { AppWindow, Database, Download, Eraser, Network, Server as ServerIcon, X, Zap, type LucideIcon } from 'lucide-react';
+import { AppWindow, Check, ClipboardCopy, Database, Download, Eraser, Network, Server as ServerIcon, X, Zap, type LucideIcon } from 'lucide-react';
 import type { MapData, MapNode, SimulateResult } from '../lib/api';
 import { useI18n } from '../lib/i18n';
 import { appHref, appMapHref, serverHref } from '../lib/links';
 import { cn } from '../lib/cn';
 import { Badge, Button, EmptyState, EnvBadge, StatusPill } from '../components/ui';
 import { LinkMarkBadge, OutOfInventoryBadge } from '../components/marks';
+import { ownersLabel } from './exportCsv';
 
 const TYPE_ICON: Record<string, LucideIcon> = { application: AppWindow, server: ServerIcon, database: Database };
 const GROUPS = ['application', 'server', 'database'] as const;
@@ -43,10 +44,13 @@ export interface SimPanelProps {
   onRemove: (id: string) => void;
   onClear: () => void;
   onExport: () => void;
+  /** copie le résumé texte ; `copyState` : retour affiché sur le bouton */
+  onCopy: () => void;
+  copyState: 'idle' | 'copied' | 'failed';
   onExit: () => void;
 }
 
-export function SimPanel({ selected, nodeOf, stateOf, onMap, result, loading, error, includeRetired, onRemove, onClear, onExport, onExit }: SimPanelProps) {
+export function SimPanel({ selected, nodeOf, stateOf, onMap, result, loading, error, includeRetired, onRemove, onClear, onExport, onCopy, copyState, onExit }: SimPanelProps) {
   const { t } = useI18n();
   const impacted = result?.impacted ?? [];
   const nameOf = (id: string) => nodeOf(id)?.label ?? impacted.find((i) => i.id === id)?.name ?? id;
@@ -129,6 +133,7 @@ export function SimPanel({ selected, nodeOf, stateOf, onMap, result, loading, er
                                 {i.type !== 'database' && <StatusPill state={stateOf(i.id)} size="sm" iconOnly />}
                                 <ItemName id={i.id} type={i.type} name={i.name} className="min-w-0" />
                                 {node?.type === 'server' && <EnvBadge env={node.env} />}
+                                {i.criticality && <Badge title={t('map.criticality')}>{i.criticality}</Badge>}
                                 {!onMap.has(i.id) && (
                                   <span title={t('map.sim.offMapTitle')} className="ml-auto shrink-0">
                                     <Badge>{t('map.sim.offMap')}</Badge>
@@ -139,6 +144,11 @@ export function SimPanel({ selected, nodeOf, stateOf, onMap, result, loading, er
                                 {t('map.sim.depth', { n: i.depth })}
                                 {i.via && ` · ${t('map.sim.via', { name: nameOf(i.via.from), link: linkLabel(i.via.edgeType) })}`}
                               </span>
+                              {i.type === 'application' && (
+                                <span className={cn('text-2xs', i.owners?.length ? 'text-ink-2' : 'text-ink-3')}>
+                                  {i.owners?.length ? t('map.sim.notify', { names: ownersLabel(i.owners, t) }) : t('map.text.noOwner')}
+                                </span>
+                              )}
                             </li>
                           );
                         })}
@@ -157,6 +167,9 @@ export function SimPanel({ selected, nodeOf, stateOf, onMap, result, loading, er
       <footer className="flex flex-wrap gap-2 border-t border-line px-4 py-3">
         <Button size="sm" variant="primary" icon={Download} onClick={onExport} disabled={!selected.length || !result}>
           {t('map.sim.exportCsv')}
+        </Button>
+        <Button size="sm" icon={copyState === 'copied' ? Check : ClipboardCopy} onClick={onCopy} disabled={!selected.length || !result}>
+          {t(copyState === 'copied' ? 'map.sim.copied' : copyState === 'failed' ? 'map.sim.copyFailed' : 'map.sim.copy')}
         </Button>
         <Button size="sm" icon={Eraser} onClick={onClear} disabled={!selected.length}>
           {t('map.sim.clear')}

@@ -25,7 +25,7 @@ function appStatus(ctx, id) {
   const status = ctx && ctx.status;
   const st = status && status.apps && status.apps[id];
   const risk = status && status.atRisk && status.atRisk[id];
-  return { state: st ? st.state : 'unknown', byEnv: st ? { ...st.byEnv } : {}, atRisk: risk ? { because: risk.because, path: [...risk.path] } : null };
+  return { state: st ? st.state : 'unknown', byEnv: st ? { ...st.byEnv } : {}, atRisk: risk ? { because: risk.because, path: [...risk.path], causes: (risk.causes || [{ because: risk.because, path: risk.path }]).map((c) => ({ because: c.because, state: c.state || null, path: [...c.path] })) } : null };
 }
 
 /** Résumé d'une application : compteurs et infos de la fiche. */

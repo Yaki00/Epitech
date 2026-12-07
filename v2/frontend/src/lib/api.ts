@@ -48,6 +48,8 @@ export interface AtRisk {
   because: string;
   /** chemin d'ids d'applications */
   path: string[];
+  /** toutes les causes, la plus grave d'abord (en panne avant dégradée), puis la plus proche ; la première = because/path */
+  causes?: { because: string; state: AppState | null; path: string[] }[];
 }
 
 export interface AppStatus {
@@ -307,7 +309,7 @@ export interface Overview {
   apps: { id: string; name: string; state: AppState; criticality: string | null; docScore: number }[];
   /** non pris en charge d'abord, puis par gravité */
   alerts: OverviewAlert[];
-  atRisk: { appId: string; name: string; because: Ref; path: Ref[] }[];
+  atRisk: { appId: string; name: string; because: Ref; path: Ref[]; causes?: RiskCause[] }[];
   /** status : success | error | running... (synchros), « démo », pour naemon : ok | error | pending | off | démo */
   sources: { source: string; lastRun: string | null; status: string }[];
   recentChanges: Change[];
@@ -352,6 +354,12 @@ export interface SimulateRequest {
   depth?: number;
 }
 
+/** Cause d'un risque : application en panne ou dégradée et chemin depuis l'application menacée (incluse). */
+export interface RiskCause extends Ref {
+  state: AppState | null;
+  path: Ref[];
+}
+
 export interface SimulateResult {
   impacted: {
     id: string;
@@ -360,6 +368,10 @@ export interface SimulateResult {
     depth: number;
     via: { edgeType: string; from: string; source: string; confidence: number } | null;
     outOfInventory?: boolean;
+    /** applications seulement : criticité (sinon null) */
+    criticality?: string | null;
+    /** applications seulement : responsables actuels, à prévenir */
+    owners?: { name: string; kind: 'person' | 'team'; role: OwnerRole }[];
   }[];
   byType: Record<string, string[]>;
   unknown: string[];

@@ -122,9 +122,34 @@ describe('computeStatus : impact réel', () => {
     repo.addEdge({ src: 'application:brief', dst: 'application:alto', type: 'calls', source: 'test' });
     repo.addEdge({ src: 'application:hera', dst: 'application:brief', type: 'calls', source: 'test' });
     const r = computeStatus(repo, raw([host('srvalto01', 1)]));
-    assert.deepEqual(r.atRisk['application:brief'], { because: 'application:alto', path: ['application:brief', 'application:alto'] });
-    assert.deepEqual(r.atRisk['application:hera'], { because: 'application:alto', path: ['application:hera', 'application:brief', 'application:alto'] });
+    const one = (path) => ({ because: 'application:alto', path, causes: [{ because: 'application:alto', state: 'down', path }] });
+    assert.deepEqual(r.atRisk['application:brief'], one(['application:brief', 'application:alto']));
+    assert.deepEqual(r.atRisk['application:hera'], one(['application:hera', 'application:brief', 'application:alto']));
     assert.equal(r.atRisk['application:alto'], undefined);
+  });
+  test('plusieurs causes : toutes gardées, la panne avant la dégradation même plus loin', () => {
+    addApp('zeta');
+    addApp('hera');
+    // aaa dégradée (un serveur sur deux en panne), appelée directement ; zeta en panne, atteinte via hera
+    addApp('aaa');
+    addSrv('srvaaa01', 'PRD', 'aaa');
+    addSrv('srvaaa02', 'PRD', 'aaa');
+    addSrv('srvzeta01', 'PRD', 'zeta');
+    repo.addEdge({ src: 'application:brief', dst: 'application:aaa', type: 'calls', source: 'test' });
+    repo.addEdge({ src: 'application:brief', dst: 'application:hera', type: 'calls', source: 'test' });
+    repo.addEdge({ src: 'application:hera', dst: 'application:zeta', type: 'calls', source: 'test' });
+    const r = computeStatus(repo, raw([host('srvaaa01', 1), host('srvaaa02'), host('srvzeta01', 1)]));
+    assert.equal(r.apps['application:aaa'].state, 'degraded');
+    const risk = r.atRisk['application:brief'];
+    assert.equal(risk.because, 'application:zeta');
+    assert.deepEqual(risk.path, ['application:brief', 'application:hera', 'application:zeta']);
+    assert.deepEqual(
+      risk.causes.map((c) => [c.because, c.state]),
+      [
+        ['application:zeta', 'down'],
+        ['application:aaa', 'degraded'],
+      ]
+    );
   });
   test('lien retiré ne propage pas', () => {
     addSrv('srvalto01', 'PRD', 'alto');

@@ -163,7 +163,13 @@ function overviewView(d) {
 
   const label = (id) => (repo.getNode(id) && repo.getNode(id).name) || id;
   const atRisk = Object.entries((ctx.status && ctx.status.atRisk) || {})
-    .map(([appId, r]) => ({ appId, name: label(appId), because: { id: r.because, name: label(r.because) }, path: r.path.map((id) => ({ id, name: label(id) })) }))
+    .map(([appId, r]) => ({
+      appId,
+      name: label(appId),
+      because: { id: r.because, name: label(r.because) },
+      path: r.path.map((id) => ({ id, name: label(id) })),
+      causes: (r.causes || [{ because: r.because, path: r.path }]).map((c) => ({ id: c.because, name: label(c.because), state: c.state || null, path: c.path.map((id) => ({ id, name: label(id) })) })),
+    }))
     .sort(byName);
 
   const servers = repo.listByType('server').filter((n) => !isRetired(n));
@@ -251,6 +257,17 @@ function simulate(d, nodeIds, { includeRetired = false, depth = 5, minConfidence
       const prev = best.get(it.id);
       if (!prev || it.depth < prev.depth) best.set(it.id, { id: it.id, name: it.name, type: it.type, depth: it.depth, via: it.via, outOfInventory: Boolean((repo.getNode(it.id) || { attrs: {} }).attrs.outOfInventory) });
     }
+  }
+  // applications touchées : criticité et responsables actuels, pour savoir qui prévenir
+  for (const it of best.values()) {
+    const node = it.type === 'application' ? repo.getNode(it.id) : null;
+    it.criticality = node ? appCriticality(node) : null;
+    it.owners = node
+      ? views
+          .ownersOfApp(repo, node)
+          .filter((o) => o.period === 'current')
+          .map((o) => ({ name: o.name, kind: o.kind, role: o.role }))
+      : [];
   }
   const impacted = [...best.values()].sort((a, b) => a.depth - b.depth || byName(a, b));
   const byType = {};
